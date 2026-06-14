@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sprout Planner</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">Sprout Planner</p>
+          <h1>Capture the mess. Grow the plan.</h1>
+        </div>
+        <div class="today-pill" id="todayPill"></div>
+      </header>
+
+      <main class="planner-grid">
+        <section class="garden-panel" aria-labelledby="gardenTitle">
+          <div class="section-head">
+            <div>
+              <p class="eyebrow">Idea Garden</p>
+              <h2 id="gardenTitle">Growing Projects</h2>
+            </div>
+            <button class="icon-button" id="resetDemoButton" title="Reset planner data" aria-label="Reset planner data">
+              <span data-icon="refresh"></span>
+            </button>
+          </div>
+          <div class="garden-list" id="gardenList"></div>
+        </section>
+
+        <section class="dump-panel" aria-labelledby="dumpTitle">
+          <div class="dump-square">
+            <div class="dump-head">
+              <div>
+                <p class="eyebrow">Quick Dump</p>
+                <h2 id="dumpTitle">Drop every loose thought here</h2>
+              </div>
+              <span class="spark-badge">AI sort</span>
+            </div>
+            <textarea
+              id="quickDump"
+              spellcheck="true"
+              placeholder="Try:
+idea: Backyard studio - price insulation by Friday
+Call Maya tomorrow about childcare swap
+!! Pay contractor invoice today #house
+Draft rough outline for newsletter"
+            ></textarea>
+            <div class="dump-actions">
+              <button class="primary-button" id="organizeButton">
+                <span data-icon="wand"></span>
+                Organize
+              </button>
+              <button class="ghost-button" id="sampleButton">
+                <span data-icon="seedling"></span>
+                Add Sample
+              </button>
+              <button class="icon-button" id="clearDumpButton" title="Clear quick dump" aria-label="Clear quick dump">
+                <span data-icon="x"></span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <section class="organizer-panel" aria-labelledby="organizerTitle">
+          <div class="section-head">
+            <div>
+              <p class="eyebrow">AI Organizer</p>
+              <h2 id="organizerTitle">Urgency + Likeness</h2>
+            </div>
+            <button class="icon-button" id="clearDoneButton" title="Clear completed tasks" aria-label="Clear completed tasks">
+              <span data-icon="check"></span>
+            </button>
+          </div>
+          <div class="priority-stack" id="priorityStack"></div>
+          <div class="group-stack" id="groupStack"></div>
+        </section>
+
+        <section class="calendar-panel" aria-labelledby="calendarTitle">
+          <div class="section-head">
+            <div>
+              <p class="eyebrow">Daily Tracker</p>
+              <h2 id="calendarTitle">Calendar</h2>
+            </div>
+            <div class="month-controls">
+              <button class="icon-button" id="prevMonthButton" title="Previous month" aria-label="Previous month">
+                <span data-icon="chevronLeft"></span>
+              </button>
+              <span id="monthLabel"></span>
+              <button class="icon-button" id="nextMonthButton" title="Next month" aria-label="Next month">
+                <span data-icon="chevronRight"></span>
+              </button>
+            </div>
+          </div>
+          <div class="calendar-grid" id="calendarGrid"></div>
+          <div class="tracker-row" id="trackerRow"></div>
+        </section>
+
+        <section class="steps-panel" aria-labelledby="stepsTitle">
+          <div class="section-head">
+            <div>
+              <p class="eyebrow">Project Momentum</p>
+              <h2 id="stepsTitle">Next Best Steps</h2>
+            </div>
+            <button class="icon-button" id="exportButton" title="Export planner as JSON" aria-label="Export planner as JSON">
+              <span data-icon="download"></span>
+            </button>
+          </div>
+          <div class="steps-list" id="stepsList"></div>
+        </section>
+      </main>
+    </div>
+
+    <template id="emptyStateTemplate">
+      <div class="empty-state">
+        <span data-icon="leaf"></span>
+        <p>Your first idea will sprout here once you organize a quick dump.</p>
+      </div>
+    </template>
+
+    <script src="app.js"></script>
+  </body>
+</html>
