@@ -11,6 +11,18 @@ const GROUP_RULES = [
   { name: "Admin", terms: ["schedule", "book", "file", "renew", "form", "password", "organize"] },
 ];
 
+const TREE_TYPES = {
+  Admin: { name: "Cypress", className: "cypress", shape: "cypress", leafA: "#567a64", leafB: "#234d39", leafC: "#86a879", trunk: "#76543c", accent: "#b9d38c" },
+  Creative: { name: "Blossom Tree", className: "blossom", shape: "blossom", leafA: "#f2a9bb", leafB: "#cf6f88", leafC: "#ffe0e6", trunk: "#7d563e", accent: "#f7c4d0" },
+  Errands: { name: "Palm", className: "palm", shape: "palm", leafA: "#8dbc5a", leafB: "#2d7856", leafC: "#d7dc82", trunk: "#9a693a", accent: "#d5a94b" },
+  General: { name: "Poplar", className: "poplar", shape: "poplar", leafA: "#86b86e", leafB: "#3f7d4a", leafC: "#c0dca1", trunk: "#846044", accent: "#a5cf77" },
+  Health: { name: "Pine", className: "pine", shape: "pine", leafA: "#4d9360", leafB: "#1f6041", leafC: "#8fbd83", trunk: "#79533a", accent: "#c0d58a" },
+  Home: { name: "Oak", className: "oak", shape: "oak", leafA: "#72a958", leafB: "#2f6f3b", leafC: "#a9cd80", trunk: "#875d3b", accent: "#b98543" },
+  Learning: { name: "Birch", className: "birch", shape: "birch", leafA: "#a7c96c", leafB: "#638b43", leafC: "#d8df99", trunk: "#d7d0ba", accent: "#3d3d34" },
+  Money: { name: "Citrus Tree", className: "citrus", shape: "citrus", leafA: "#78b85d", leafB: "#2f7d53", leafC: "#bbd982", trunk: "#805539", accent: "#f2a33a" },
+  People: { name: "Willow", className: "willow", shape: "willow", leafA: "#8cc68b", leafB: "#3b7d55", leafC: "#c7df9d", trunk: "#81603d", accent: "#a8ce80" },
+};
+
 const TRACKER_ITEMS = [
   { id: "plan", label: "Plan day" },
   { id: "focus", label: "Deep work" },
@@ -47,14 +59,12 @@ const els = {
   sampleButton: document.querySelector("#sampleButton"),
   clearDumpButton: document.querySelector("#clearDumpButton"),
   clearDoneButton: document.querySelector("#clearDoneButton"),
-  priorityStack: document.querySelector("#priorityStack"),
-  groupStack: document.querySelector("#groupStack"),
+  focusSections: document.querySelector("#focusSections"),
   monthLabel: document.querySelector("#monthLabel"),
   prevMonthButton: document.querySelector("#prevMonthButton"),
   nextMonthButton: document.querySelector("#nextMonthButton"),
   calendarGrid: document.querySelector("#calendarGrid"),
   trackerRow: document.querySelector("#trackerRow"),
-  stepsList: document.querySelector("#stepsList"),
   exportButton: document.querySelector("#exportButton"),
   emptyStateTemplate: document.querySelector("#emptyStateTemplate"),
 };
@@ -111,8 +121,7 @@ function bindEvents() {
     }
   });
 
-  els.groupStack.addEventListener("change", handleTaskToggle);
-  els.stepsList.addEventListener("click", handleStepClick);
+  els.focusSections.addEventListener("change", handleTaskToggle);
   els.calendarGrid.addEventListener("click", handleCalendarClick);
   els.trackerRow.addEventListener("change", handleTrackerToggle);
 }
@@ -156,7 +165,9 @@ function parseDump(value) {
       const explicit = stripped.match(/^(idea|project)\s*:\s*([^:–—-]+)\s*[:–—-]\s*(.+)$/i);
       const text = explicit ? explicit[3].trim() : stripped;
       const explicitName = explicit ? explicit[2].trim() : "";
-      const group = inferGroup(`${text} ${explicitName} ${tags.join(" ")}`);
+      const sourceGroup = inferGroup(`${explicitName} ${tags.join(" ")}`);
+      const textGroup = inferGroup(text);
+      const group = sourceGroup !== "General" ? sourceGroup : textGroup;
       const project = explicit
         ? titleCase(explicitName)
         : tags.length
@@ -277,10 +288,9 @@ function upsertPlant(name, group, text) {
 function render() {
   renderToday();
   renderGarden();
-  renderOrganizer();
+  renderFocus();
   renderCalendar();
   renderTracker();
-  renderSteps();
   hydrateIcons(document);
 
   if (state.lastWateredPlantId) {
@@ -311,25 +321,25 @@ function renderGarden() {
   els.gardenList.innerHTML = sorted
     .map((plant) => {
       const openCount = state.tasks.filter((task) => task.projectId === plant.id && !task.done).length;
-      const growth = Math.min(1, 0.14 + plant.waterCount * 0.12);
+      const treeGroup = inferGroup(`${plant.name} ${plant.group}`);
+      const tree = getTreeType(treeGroup === "General" ? plant.group : treeGroup);
+      const stage = getGrowthStage(plant.waterCount);
+      const growth = Math.min(1, Math.max(0.02, (plant.waterCount - 1) / 5));
       const watered = plant.id === state.lastWateredPlantId ? " watered" : "";
 
       return `
         <article class="plant-card${watered}">
-          <div class="plant-art" style="--growth: ${growth.toFixed(2)}">
-            <div class="stem"></div>
-            <div class="leaf leaf-left"></div>
-            <div class="leaf leaf-right"></div>
-            <div class="bud"></div>
-            <div class="pot"></div>
+          <div class="tree-art tree-${tree.className} stage-${stage.key}" style="--growth: ${growth.toFixed(2)}" aria-hidden="true">
+            ${renderTreeArt(tree, stage, growth, plant.id)}
           </div>
           <div class="plant-meta">
             <h3>${escapeHtml(plant.name)}</h3>
             <p>${escapeHtml(plant.lastNote)}</p>
             <div class="plant-stats">
-              <span class="stat-pill">${plant.waterCount} waterings</span>
+              <span class="stat-pill">${escapeHtml(stage.label)}</span>
+              <span class="stat-pill">${escapeHtml(tree.name)}</span>
               <span class="stat-pill">${openCount} open</span>
-              <span class="stat-pill">${Math.round(growth * 100)}% grown</span>
+              <span class="stat-pill">${plant.waterCount} waterings</span>
             </div>
           </div>
         </article>
@@ -338,40 +348,30 @@ function renderGarden() {
     .join("");
 }
 
-function renderOrganizer() {
+function renderFocus() {
   const openTasks = state.tasks.filter((task) => !task.done);
-  const counts = {
-    now: openTasks.filter((task) => task.urgency === "now").length,
-    soon: openTasks.filter((task) => task.urgency === "soon").length,
-    later: openTasks.filter((task) => task.urgency === "later").length,
-  };
+  const sections = [
+    { key: "now", title: "Do Now", className: "focus-now" },
+    { key: "soon", title: "Soon", className: "focus-soon" },
+    { key: "later", title: "Later", className: "focus-later" },
+  ];
 
-  els.priorityStack.innerHTML = `
-    <div class="priority-card priority-now"><span>Do now</span><strong>${counts.now}</strong></div>
-    <div class="priority-card priority-soon"><span>Soon</span><strong>${counts.soon}</strong></div>
-    <div class="priority-card priority-later"><span>Later</span><strong>${counts.later}</strong></div>
-  `;
+  els.focusSections.innerHTML = sections
+    .map((section) => {
+      const tasks = openTasks.filter((task) => task.urgency === section.key).sort(sortTasks);
 
-  if (!openTasks.length) {
-    els.groupStack.innerHTML = emptyState("Nothing open. Dump a thought or enjoy the rare quiet.");
-    return;
-  }
-
-  const groups = groupBy(openTasks, "group");
-  els.groupStack.innerHTML = Object.entries(groups)
-    .sort((a, b) => b[1].length - a[1].length)
-    .map(([group, tasks]) => `
-      <div class="group-block">
-        <div class="group-title">
-          <span>${escapeHtml(group)}</span>
-          <span>${tasks.length}</span>
-        </div>
-        ${tasks
-          .sort(sortTasks)
-          .map(renderTaskCard)
-          .join("")}
-      </div>
-    `)
+      return `
+        <section class="focus-section ${section.className}" aria-label="${section.title}">
+          <div class="focus-section-head">
+            <span>${section.title}</span>
+            <strong>${tasks.length}</strong>
+          </div>
+          <div class="focus-task-list">
+            ${tasks.length ? tasks.map(renderTaskCard).join("") : '<div class="focus-empty">0</div>'}
+          </div>
+        </section>
+      `;
+    })
     .join("");
 }
 
@@ -382,7 +382,7 @@ function renderTaskCard(task) {
       <span>
         <p>${escapeHtml(task.text)}</p>
         <span class="task-card-meta">
-          <span class="urgency-pill urgency-${task.urgency}">${urgencyLabel(task.urgency)}</span>
+          <span class="urgency-pill urgency-${task.urgency}" title="${urgencyLabel(task.urgency)}" aria-label="${urgencyLabel(task.urgency)}">${urgencySymbol(task.urgency)}</span>
           <span class="tag">${escapeHtml(task.projectName)}</span>
           ${task.dueDate ? `<span class="tag">${escapeHtml(formatDue(task.dueDate))}</span>` : ""}
         </span>
@@ -443,36 +443,6 @@ function renderTracker() {
   `;
 }
 
-function renderSteps() {
-  if (!state.plants.length) {
-    els.stepsList.innerHTML = emptyState("Next steps appear once a project plant exists.");
-    return;
-  }
-
-  els.stepsList.innerHTML = state.plants
-    .map((plant) => {
-      const task = state.tasks
-        .filter((item) => item.projectId === plant.id && !item.done)
-        .sort(sortTasks)[0];
-      const fallback = "Name the smallest visible action and drop it in the square.";
-
-      return `
-        <article class="step-card">
-          <div class="step-card-header">
-            <div>
-              <h3>${escapeHtml(plant.name)}</h3>
-              <p>${escapeHtml(task ? task.text : fallback)}</p>
-            </div>
-            <span class="urgency-pill urgency-${task ? task.urgency : "later"}">${task ? urgencyLabel(task.urgency) : "Ready"}</span>
-          </div>
-          ${task && task.dueDate ? `<p>Target: ${escapeHtml(formatDue(task.dueDate))}</p>` : ""}
-          ${task ? `<button class="chip-button" data-complete-step="${task.id}"><span data-icon="check"></span>Mark done</button>` : ""}
-        </article>
-      `;
-    })
-    .join("");
-}
-
 function handleTaskToggle(event) {
   const taskId = event.target?.dataset?.taskId;
   if (!taskId) return;
@@ -480,17 +450,6 @@ function handleTaskToggle(event) {
   if (!task) return;
   task.done = event.target.checked;
   task.completedAt = task.done ? new Date().toISOString() : null;
-  saveState();
-  render();
-}
-
-function handleStepClick(event) {
-  const button = event.target.closest("[data-complete-step]");
-  if (!button) return;
-  const task = state.tasks.find((item) => item.id === button.dataset.completeStep);
-  if (!task) return;
-  task.done = true;
-  task.completedAt = new Date().toISOString();
   saveState();
   render();
 }
@@ -573,12 +532,359 @@ function hydrateIcons(root) {
   });
 }
 
-function groupBy(items, key) {
-  return items.reduce((groups, item) => {
-    groups[item[key]] = groups[item[key]] || [];
-    groups[item[key]].push(item);
-    return groups;
-  }, {});
+function getTreeType(group) {
+  return TREE_TYPES[group] || TREE_TYPES.General;
+}
+
+function getGrowthStage(waterCount) {
+  if (waterCount <= 1) return { key: "seed", label: "Seed" };
+  if (waterCount <= 2) return { key: "sprout", label: "Sprout" };
+  if (waterCount <= 4) return { key: "sapling", label: "Sapling" };
+  return { key: "tree", label: "Mature" };
+}
+
+function renderTreeArt(tree, stage, growth, plantId) {
+  const id = `tree-${slugify(plantId)}`;
+  const leafStops = `
+    <stop offset="0%" stop-color="${tree.leafC}" />
+    <stop offset="48%" stop-color="${tree.leafA}" />
+    <stop offset="100%" stop-color="${tree.leafB}" />
+  `;
+  const isSeed = stage.key === "seed";
+  const isSprout = stage.key === "sprout";
+  const isSapling = stage.key === "sapling";
+  const crownScale = isSapling ? 0.72 : 1;
+
+  return `
+    <svg class="tree-svg" viewBox="0 0 96 112" preserveAspectRatio="xMidYMax meet" role="img" aria-label="${stage.label} ${tree.name}">
+      <defs>
+        <linearGradient id="${id}-leaf" x1="18" y1="8" x2="76" y2="86" gradientUnits="userSpaceOnUse">${leafStops}</linearGradient>
+        <linearGradient id="${id}-trunk" x1="38" y1="28" x2="62" y2="112" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="${lightenHex(tree.trunk, 24)}" />
+          <stop offset="100%" stop-color="${tree.trunk}" />
+        </linearGradient>
+        <radialGradient id="${id}-soil" cx="50%" cy="35%" r="70%">
+          <stop offset="0%" stop-color="#b9875f" />
+          <stop offset="100%" stop-color="#70452f" />
+        </radialGradient>
+        <radialGradient id="${id}-seed" cx="38%" cy="34%" r="70%">
+          <stop offset="0%" stop-color="#c28c55" />
+          <stop offset="100%" stop-color="#77472d" />
+        </radialGradient>
+      </defs>
+      <ellipse class="svg-glow" cx="48" cy="57" rx="36" ry="42" fill="${tree.leafC}" opacity="${isSeed ? "0.08" : "0.14"}" />
+      ${renderSoil(id)}
+      ${isSeed ? renderSeed(id, tree) : ""}
+      ${isSprout ? renderSprout(id, tree) : ""}
+      ${isSeed || isSprout ? "" : renderTreeBody(id, tree, stage, crownScale, growth)}
+    </svg>
+  `;
+}
+
+function renderSoil(id) {
+  return `
+    <path class="svg-soil" d="M18 101 C25 94 36 92 48 93 C62 91 76 94 82 101 C73 108 27 108 18 101Z" fill="url(#${id}-soil)" opacity="0.92" />
+    <path d="M27 100 C39 97 56 97 70 100" fill="none" stroke="#c59a72" stroke-width="1.5" stroke-linecap="round" opacity="0.55" />
+  `;
+}
+
+function renderSeed(id, tree) {
+  return `
+    <path d="M46 94 C47 101 42 105 35 108" fill="none" stroke="#9a6b48" stroke-width="1.7" stroke-linecap="round" opacity="0.6" />
+    <path class="svg-seed" d="M36 92 C42 80 61 78 66 88 C59 99 45 101 36 92Z" fill="url(#${id}-seed)" />
+    <path d="M43 89 C49 86 56 86 61 88" fill="none" stroke="#e1b783" stroke-width="1.5" stroke-linecap="round" opacity="0.55" />
+    <path d="M49 82 C51 76 55 73 61 72" fill="none" stroke="${tree.leafA}" stroke-width="1.8" stroke-linecap="round" opacity="0.42" />
+    <ellipse cx="63" cy="71" rx="5.5" ry="3" fill="${tree.leafC}" opacity="0.42" transform="rotate(-22 63 71)" />
+  `;
+}
+
+function renderSprout(id, tree) {
+  return `
+    <path class="svg-seed" d="M36 94 C42 84 59 82 64 90 C56 99 45 101 36 94Z" fill="url(#${id}-seed)" opacity="0.88" />
+    <path class="svg-stem" d="M49 93 C46 81 52 72 49 58" fill="none" stroke="url(#${id}-trunk)" stroke-width="4.5" stroke-linecap="round" />
+    <path d="M48 71 C36 66 28 58 26 48 C38 49 47 56 51 68Z" fill="url(#${id}-leaf)" opacity="0.96" />
+    <path d="M51 66 C61 58 70 53 80 54 C77 66 65 73 53 70Z" fill="url(#${id}-leaf)" opacity="0.96" />
+    <path d="M35 54 C40 57 45 62 49 67" fill="none" stroke="${tree.leafB}" stroke-width="1.5" stroke-linecap="round" opacity="0.42" />
+    <path d="M72 58 C64 60 58 64 53 69" fill="none" stroke="${tree.leafB}" stroke-width="1.5" stroke-linecap="round" opacity="0.42" />
+  `;
+}
+
+function renderTreeBody(id, tree, stage, scale, growth) {
+  const trunkWidth = stage.key === "tree" ? 9 : 6;
+  const trunkTop = stage.key === "tree" ? 43 : 57;
+  const trunkPath = tree.shape === "palm"
+    ? `M45 102 C40 85 43 68 53 ${trunkTop}`
+    : `M48 102 C46 83 52 65 48 ${trunkTop}`;
+  const branchlessShapes = ["palm", "pine", "cypress"];
+  const branches = branchlessShapes.includes(tree.shape) ? "" : `
+    <path d="M49 74 C41 67 36 60 31 53" fill="none" stroke="url(#${id}-trunk)" stroke-width="${Math.max(2.3, trunkWidth - 4)}" stroke-linecap="round" opacity="0.72" />
+    <path d="M50 70 C58 64 62 57 67 51" fill="none" stroke="url(#${id}-trunk)" stroke-width="${Math.max(2.1, trunkWidth - 5)}" stroke-linecap="round" opacity="0.68" />
+  `;
+
+  return `
+    <path class="svg-trunk" d="${trunkPath}" fill="none" stroke="url(#${id}-trunk)" stroke-width="${trunkWidth}" stroke-linecap="round" />
+    ${renderBarkMarks(tree, trunkTop)}
+    ${branches}
+    ${renderCrown(id, tree, stage, scale, growth)}
+  `;
+}
+
+function renderBarkMarks(tree, trunkTop) {
+  if (tree.shape !== "birch") {
+    return `
+      <path d="M50 ${trunkTop + 12} C46 ${trunkTop + 21} 47 ${trunkTop + 33} 45 ${trunkTop + 43}" fill="none" stroke="#5d3c2b" stroke-width="1.1" stroke-linecap="round" opacity="0.26" />
+      <path d="M53 ${trunkTop + 24} C55 ${trunkTop + 32} 53 ${trunkTop + 42} 55 ${trunkTop + 53}" fill="none" stroke="#e0b98b" stroke-width="1" stroke-linecap="round" opacity="0.24" />
+    `;
+  }
+
+  return `
+    <path d="M43 67 L53 64" stroke="#4e4b42" stroke-width="1.4" stroke-linecap="round" opacity="0.72" />
+    <path d="M44 82 L55 79" stroke="#4e4b42" stroke-width="1.3" stroke-linecap="round" opacity="0.68" />
+    <path d="M42 93 L51 91" stroke="#4e4b42" stroke-width="1.2" stroke-linecap="round" opacity="0.64" />
+  `;
+}
+
+function renderCrown(id, tree, stage, scale, growth) {
+  if (tree.shape === "pine") return renderPineCrown(id, tree, stage, scale);
+  if (tree.shape === "cypress") return renderCypressCrown(id, tree, stage, scale);
+  if (tree.shape === "palm") return renderPalmCrown(id, tree, stage, scale);
+  if (tree.shape === "willow") return renderWillowCrown(id, tree, stage, scale);
+  if (tree.shape === "poplar") return renderPoplarCrown(id, tree, stage, scale);
+  return renderRoundCrown(id, tree, stage, scale, growth);
+}
+
+function renderRoundCrown(id, tree, stage, scale, growth) {
+  if (stage.key === "tree") return renderMatureRoundCrown(id, tree, growth);
+
+  const mature = stage.key === "tree";
+  const offset = mature ? 0 : 8;
+  const leafTexture = `
+    <circle cx="36" cy="${35 + offset}" r="${2.4 * scale}" fill="${tree.leafC}" opacity="0.55" />
+    <circle cx="54" cy="${28 + offset}" r="${2.1 * scale}" fill="${tree.leafC}" opacity="0.46" />
+    <circle cx="63" cy="${47 + offset}" r="${2.2 * scale}" fill="${tree.leafB}" opacity="0.2" />
+    <circle cx="43" cy="${51 + offset}" r="${2 * scale}" fill="${tree.leafB}" opacity="0.18" />
+  `;
+  const fruit = mature && (tree.shape === "citrus" || tree.shape === "blossom")
+    ? `
+      <circle cx="36" cy="${48 + offset}" r="3.4" fill="${tree.accent}" opacity="0.92" />
+      <circle cx="58" cy="${43 + offset}" r="3.1" fill="${tree.accent}" opacity="0.88" />
+      <circle cx="49" cy="${29 + offset}" r="2.9" fill="${tree.accent}" opacity="0.8" />
+    `
+    : "";
+  const acorns = mature && tree.shape === "oak"
+    ? `
+      <ellipse cx="37" cy="${52 + offset}" rx="2.4" ry="3.3" fill="${tree.accent}" opacity="0.9" />
+      <ellipse cx="57" cy="${50 + offset}" rx="2.2" ry="3" fill="${tree.accent}" opacity="0.75" />
+    `
+    : "";
+
+  return `
+    <g class="svg-crown">
+      <ellipse cx="48" cy="${41 + offset}" rx="${25 * scale}" ry="${21 * scale}" fill="url(#${id}-leaf)" />
+      <ellipse cx="31" cy="${47 + offset}" rx="${17 * scale}" ry="${15 * scale}" fill="url(#${id}-leaf)" opacity="0.92" />
+      <ellipse cx="65" cy="${48 + offset}" rx="${17 * scale}" ry="${15 * scale}" fill="url(#${id}-leaf)" opacity="0.94" />
+      <ellipse cx="47" cy="${26 + offset}" rx="${16 * scale}" ry="${14 * scale}" fill="url(#${id}-leaf)" opacity="0.98" />
+      ${leafTexture}
+      ${fruit}
+      ${acorns}
+    </g>
+  `;
+}
+
+function renderMatureRoundCrown(id, tree, growth) {
+  const isBlossom = tree.shape === "blossom";
+  const isCitrus = tree.shape === "citrus";
+  const isOak = tree.shape === "oak";
+  const ornaments = isBlossom || isCitrus
+    ? `
+      <circle cx="34" cy="48" r="3.2" fill="${tree.accent}" opacity="0.92" />
+      <circle cx="58" cy="42" r="3" fill="${tree.accent}" opacity="0.88" />
+      <circle cx="48" cy="27" r="2.7" fill="${tree.accent}" opacity="0.78" />
+      <circle cx="67" cy="58" r="2.5" fill="${tree.accent}" opacity="0.72" />
+    `
+    : "";
+  const acorns = isOak
+    ? `
+      <g opacity="0.9">
+        <ellipse cx="36" cy="56" rx="2.3" ry="3.3" fill="${tree.accent}" />
+        <path d="M33.8 53.6 H38.2" stroke="#654329" stroke-width="1.1" stroke-linecap="round" />
+        <ellipse cx="61" cy="54" rx="2.1" ry="3" fill="${tree.accent}" opacity="0.78" />
+        <path d="M59 51.8 H63" stroke="#654329" stroke-width="1" stroke-linecap="round" opacity="0.78" />
+      </g>
+    `
+    : "";
+
+  return `
+    <g class="svg-crown mature-crown">
+      <path d="M47 12 C58 12 65 18 67 27 C78 29 84 39 80 51 C88 60 82 74 69 77 C62 88 45 88 38 80 C25 83 14 73 18 60 C9 51 14 35 27 33 C29 20 36 13 47 12Z" fill="url(#${id}-leaf)" opacity="0.98" />
+      <path d="M25 39 C29 27 39 23 50 27 C57 18 71 22 72 35 C82 42 79 56 68 61 C64 72 49 73 43 64 C32 68 21 61 23 49" fill="${tree.leafA}" opacity="0.42" />
+      <path d="M30 63 C41 72 56 72 68 63" fill="none" stroke="${tree.leafB}" stroke-width="2" stroke-linecap="round" opacity="0.22" />
+      <path d="M35 34 C42 30 51 30 58 35" fill="none" stroke="${tree.leafC}" stroke-width="2.1" stroke-linecap="round" opacity="0.34" />
+      <circle cx="31" cy="47" r="2.5" fill="${tree.leafC}" opacity="0.46" />
+      <circle cx="53" cy="33" r="2.7" fill="${tree.leafC}" opacity="0.42" />
+      <circle cx="67" cy="52" r="2.4" fill="${tree.leafB}" opacity="0.18" />
+      <circle cx="43" cy="67" r="2.2" fill="${tree.leafB}" opacity="0.18" />
+      ${ornaments}
+      ${acorns}
+    </g>
+  `;
+}
+
+function renderPineCrown(id, tree, stage, scale) {
+  if (stage.key === "tree") return renderMaturePineCrown(id, tree);
+
+  const offset = stage.key === "tree" ? 0 : 10;
+  const s = scale;
+  return `
+    <g class="svg-crown">
+      <path d="M48 ${16 + offset} L73 ${59 + offset} H23Z" fill="url(#${id}-leaf)" opacity="0.98" />
+      <path d="M48 ${35 + offset} L79 ${82 + offset} H17Z" fill="url(#${id}-leaf)" opacity="0.95" transform="translate(${48 - 48 * s} ${72 - 72 * s}) scale(${s})" />
+      <path d="M48 ${52 + offset} L84 ${99 + offset} H12Z" fill="url(#${id}-leaf)" opacity="0.9" transform="translate(${48 - 48 * s} ${86 - 86 * s}) scale(${s})" />
+      <path d="M38 ${49 + offset} C45 ${53 + offset} 52 ${53 + offset} 59 ${49 + offset}" fill="none" stroke="${tree.leafC}" stroke-width="1.4" stroke-linecap="round" opacity="0.38" />
+      <path d="M31 ${71 + offset} C44 ${76 + offset} 56 ${76 + offset} 69 ${71 + offset}" fill="none" stroke="${tree.leafC}" stroke-width="1.5" stroke-linecap="round" opacity="0.34" />
+    </g>
+  `;
+}
+
+function renderMaturePineCrown(id, tree) {
+  return `
+    <g class="svg-crown mature-crown">
+      <path d="M48 13 L66 45 H58 L76 73 H65 L84 99 H12 L31 73 H20 L38 45 H30Z" fill="url(#${id}-leaf)" opacity="0.98" />
+      <path d="M48 20 L58 43 H52 L66 67 H58 L70 91 H26 L38 67 H31 L44 43 H38Z" fill="${tree.leafA}" opacity="0.36" />
+      <path d="M34 54 C42 57 54 57 62 54" fill="none" stroke="${tree.leafC}" stroke-width="1.6" stroke-linecap="round" opacity="0.34" />
+      <path d="M26 78 C40 82 56 82 70 78" fill="none" stroke="${tree.leafC}" stroke-width="1.8" stroke-linecap="round" opacity="0.32" />
+      <path d="M48 23 C47 42 49 65 48 91" fill="none" stroke="${tree.leafB}" stroke-width="1.3" stroke-linecap="round" opacity="0.22" />
+    </g>
+  `;
+}
+
+function renderCypressCrown(id, tree, stage, scale) {
+  if (stage.key === "tree") return renderMatureCypressCrown(id, tree);
+
+  const offset = stage.key === "tree" ? 0 : 9;
+  return `
+    <g class="svg-crown">
+      <path d="M48 ${13 + offset} C65 ${31 + offset} 66 ${74 + offset} 48 ${92 + offset} C30 ${74 + offset} 31 ${31 + offset} 48 ${13 + offset}Z" fill="url(#${id}-leaf)" opacity="0.96" transform="translate(${48 - 48 * scale} ${58 - 58 * scale}) scale(${scale})" />
+      <path d="M48 ${24 + offset} C55 ${39 + offset} 55 ${66 + offset} 48 ${82 + offset}" fill="none" stroke="${tree.leafC}" stroke-width="1.4" stroke-linecap="round" opacity="0.38" />
+    </g>
+  `;
+}
+
+function renderMatureCypressCrown(id, tree) {
+  return `
+    <g class="svg-crown mature-crown">
+      <path d="M48 10 C66 27 69 72 48 99 C27 72 30 27 48 10Z" fill="url(#${id}-leaf)" opacity="0.98" />
+      <path d="M48 19 C58 36 60 66 48 89 C37 66 38 36 48 19Z" fill="${tree.leafA}" opacity="0.34" />
+      <path d="M48 24 C52 42 52 64 48 84" fill="none" stroke="${tree.leafC}" stroke-width="1.5" stroke-linecap="round" opacity="0.36" />
+    </g>
+  `;
+}
+
+function renderPalmCrown(id, tree, stage, scale) {
+  if (stage.key === "tree") return renderMaturePalmCrown(id, tree);
+
+  const y = stage.key === "tree" ? 41 : 55;
+  const s = stage.key === "tree" ? 1 : scale;
+  return `
+    <g class="svg-crown" transform="translate(${48 - 48 * s} ${y - y * s}) scale(${s})">
+      <path d="M50 ${y} C35 ${y - 18} 23 ${y - 21} 10 ${y - 17} C23 ${y - 5} 37 ${y - 2} 50 ${y}" fill="url(#${id}-leaf)" />
+      <path d="M50 ${y} C60 ${y - 22} 75 ${y - 28} 88 ${y - 25} C78 ${y - 8} 64 ${y - 1} 50 ${y}" fill="url(#${id}-leaf)" opacity="0.96" />
+      <path d="M50 ${y} C35 ${y + 2} 24 ${y + 10} 16 ${y + 22} C31 ${y + 23} 43 ${y + 13} 50 ${y}" fill="url(#${id}-leaf)" opacity="0.92" />
+      <path d="M50 ${y} C63 ${y + 1} 76 ${y + 9} 84 ${y + 21} C68 ${y + 23} 56 ${y + 12} 50 ${y}" fill="url(#${id}-leaf)" opacity="0.94" />
+      <path d="M50 ${y} C49 ${y - 15} 53 ${y - 24} 60 ${y - 32} C66 ${y - 18} 62 ${y - 6} 50 ${y}" fill="url(#${id}-leaf)" opacity="0.88" />
+    </g>
+  `;
+}
+
+function renderMaturePalmCrown(id, tree) {
+  return `
+    <g class="svg-crown mature-crown">
+      <path d="M50 42 C34 20 18 18 6 25 C22 39 36 44 50 42Z" fill="url(#${id}-leaf)" />
+      <path d="M50 42 C62 15 78 9 91 15 C81 35 65 43 50 42Z" fill="url(#${id}-leaf)" opacity="0.96" />
+      <path d="M50 43 C32 43 19 52 11 67 C29 68 43 56 50 43Z" fill="url(#${id}-leaf)" opacity="0.92" />
+      <path d="M50 43 C67 43 82 52 89 67 C70 69 57 56 50 43Z" fill="url(#${id}-leaf)" opacity="0.94" />
+      <path d="M50 42 C49 24 55 12 66 4 C71 24 64 37 50 42Z" fill="url(#${id}-leaf)" opacity="0.88" />
+      <g fill="none" stroke="${tree.leafC}" stroke-width="1.3" stroke-linecap="round" opacity="0.34">
+        <path d="M50 42 C33 32 20 27 9 25" />
+        <path d="M50 42 C65 29 77 20 90 16" />
+        <path d="M50 43 C33 49 22 57 12 67" />
+        <path d="M50 43 C66 49 78 58 88 67" />
+      </g>
+    </g>
+  `;
+}
+
+function renderWillowCrown(id, tree, stage, scale) {
+  if (stage.key === "tree") return renderMatureWillowCrown(id, tree);
+
+  const offset = stage.key === "tree" ? 0 : 7;
+  const strands = stage.key === "tree" ? `
+    <path d="M29 ${44 + offset} C26 ${60 + offset} 26 ${74 + offset} 20 ${88 + offset}" />
+    <path d="M39 ${38 + offset} C36 ${57 + offset} 38 ${76 + offset} 31 ${94 + offset}" />
+    <path d="M55 ${38 + offset} C58 ${58 + offset} 55 ${76 + offset} 62 ${94 + offset}" />
+    <path d="M67 ${46 + offset} C72 ${62 + offset} 72 ${78 + offset} 78 ${90 + offset}" />
+  ` : "";
+
+  return `
+    <g class="svg-crown">
+      <ellipse cx="48" cy="${42 + offset}" rx="${28 * scale}" ry="${24 * scale}" fill="url(#${id}-leaf)" opacity="0.94" />
+      <ellipse cx="35" cy="${51 + offset}" rx="${16 * scale}" ry="${22 * scale}" fill="url(#${id}-leaf)" opacity="0.78" />
+      <ellipse cx="62" cy="${51 + offset}" rx="${16 * scale}" ry="${22 * scale}" fill="url(#${id}-leaf)" opacity="0.78" />
+      <g fill="none" stroke="${tree.leafB}" stroke-width="2.1" stroke-linecap="round" opacity="0.45">${strands}</g>
+    </g>
+  `;
+}
+
+function renderMatureWillowCrown(id, tree) {
+  return `
+    <g class="svg-crown mature-crown">
+      <ellipse cx="48" cy="39" rx="29" ry="25" fill="url(#${id}-leaf)" opacity="0.96" />
+      <ellipse cx="34" cy="54" rx="17" ry="30" fill="url(#${id}-leaf)" opacity="0.78" />
+      <ellipse cx="62" cy="54" rx="17" ry="30" fill="url(#${id}-leaf)" opacity="0.78" />
+      <g fill="none" stroke="${tree.leafB}" stroke-width="2" stroke-linecap="round" opacity="0.48">
+        <path d="M27 42 C24 58 25 76 19 93" />
+        <path d="M37 35 C34 57 36 78 29 100" />
+        <path d="M49 32 C47 55 49 79 45 101" />
+        <path d="M58 36 C62 59 58 78 66 100" />
+        <path d="M69 44 C75 62 73 80 80 94" />
+      </g>
+      <path d="M31 37 C42 32 55 32 65 38" fill="none" stroke="${tree.leafC}" stroke-width="2" stroke-linecap="round" opacity="0.34" />
+    </g>
+  `;
+}
+
+function renderPoplarCrown(id, tree, stage, scale) {
+  if (stage.key === "tree") return renderMaturePoplarCrown(id, tree);
+
+  const offset = stage.key === "tree" ? 0 : 8;
+  return `
+    <g class="svg-crown">
+      <ellipse cx="48" cy="${48 + offset}" rx="${18 * scale}" ry="${39 * scale}" fill="url(#${id}-leaf)" opacity="0.98" />
+      <ellipse cx="39" cy="${58 + offset}" rx="${12 * scale}" ry="${26 * scale}" fill="url(#${id}-leaf)" opacity="0.74" />
+      <ellipse cx="58" cy="${58 + offset}" rx="${12 * scale}" ry="${26 * scale}" fill="url(#${id}-leaf)" opacity="0.78" />
+      <path d="M48 ${25 + offset} C42 ${44 + offset} 43 ${66 + offset} 48 ${87 + offset}" fill="none" stroke="${tree.leafC}" stroke-width="1.3" stroke-linecap="round" opacity="0.42" />
+    </g>
+  `;
+}
+
+function renderMaturePoplarCrown(id, tree) {
+  return `
+    <g class="svg-crown mature-crown">
+      <path d="M48 10 C64 23 70 52 62 78 C58 91 38 91 34 78 C26 52 32 23 48 10Z" fill="url(#${id}-leaf)" opacity="0.98" />
+      <ellipse cx="40" cy="56" rx="13" ry="31" fill="${tree.leafA}" opacity="0.36" />
+      <ellipse cx="57" cy="56" rx="13" ry="31" fill="${tree.leafB}" opacity="0.2" />
+      <path d="M48 19 C42 39 43 62 48 83" fill="none" stroke="${tree.leafC}" stroke-width="1.5" stroke-linecap="round" opacity="0.38" />
+    </g>
+  `;
+}
+
+function lightenHex(hex, amount) {
+  const clean = hex.replace("#", "");
+  const number = Number.parseInt(clean, 16);
+  const red = Math.min(255, (number >> 16) + amount);
+  const green = Math.min(255, ((number >> 8) & 255) + amount);
+  const blue = Math.min(255, (number & 255) + amount);
+  return `#${[red, green, blue].map((value) => value.toString(16).padStart(2, "0")).join("")}`;
 }
 
 function sortTasks(a, b) {
@@ -594,6 +900,14 @@ function urgencyLabel(value) {
     now: "Do now",
     soon: "Soon",
     later: "Later",
+  }[value];
+}
+
+function urgencySymbol(value) {
+  return {
+    now: "!",
+    soon: ">",
+    later: "...",
   }[value];
 }
 

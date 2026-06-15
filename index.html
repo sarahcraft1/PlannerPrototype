@@ -4,14 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Sprout Planner</title>
-    <link rel="stylesheet" href="styles.css" />
+    <link rel="icon" type="image/png" href="assets/sprout-logo.png" />
+    <link rel="stylesheet" href="styles.css?v=tree-sizing-v1" />
   </head>
   <body>
     <div class="app-shell">
       <header class="topbar">
-        <div>
-          <p class="eyebrow">Sprout Planner</p>
-          <h1>Capture the mess. Grow the plan.</h1>
+        <div class="brand-lockup">
+          <img class="app-logo" src="assets/sprout-logo.png" alt="Sprout Planner logo" />
+          <div class="brand-copy">
+            <h1>Sprout Planner</h1>
+            <p class="brand-tagline">Capture the mess. Grow the plan.</p>
+          </div>
         </div>
         <div class="today-pill" id="todayPill"></div>
       </header>
@@ -67,15 +71,19 @@ Draft rough outline for newsletter"
         <section class="organizer-panel" aria-labelledby="organizerTitle">
           <div class="section-head">
             <div>
-              <p class="eyebrow">AI Organizer</p>
-              <h2 id="organizerTitle">Urgency + Likeness</h2>
+              <p class="eyebrow">Focus</p>
+              <h2 id="organizerTitle">Tasks</h2>
             </div>
-            <button class="icon-button" id="clearDoneButton" title="Clear completed tasks" aria-label="Clear completed tasks">
-              <span data-icon="check"></span>
-            </button>
+            <div class="section-actions">
+              <button class="icon-button" id="clearDoneButton" title="Clear completed tasks" aria-label="Clear completed tasks">
+                <span data-icon="check"></span>
+              </button>
+              <button class="icon-button" id="exportButton" title="Export planner as JSON" aria-label="Export planner as JSON">
+                <span data-icon="download"></span>
+              </button>
+            </div>
           </div>
-          <div class="priority-stack" id="priorityStack"></div>
-          <div class="group-stack" id="groupStack"></div>
+          <div class="focus-sections" id="focusSections"></div>
         </section>
 
         <section class="calendar-panel" aria-labelledby="calendarTitle">
@@ -97,19 +105,6 @@ Draft rough outline for newsletter"
           <div class="calendar-grid" id="calendarGrid"></div>
           <div class="tracker-row" id="trackerRow"></div>
         </section>
-
-        <section class="steps-panel" aria-labelledby="stepsTitle">
-          <div class="section-head">
-            <div>
-              <p class="eyebrow">Project Momentum</p>
-              <h2 id="stepsTitle">Next Best Steps</h2>
-            </div>
-            <button class="icon-button" id="exportButton" title="Export planner as JSON" aria-label="Export planner as JSON">
-              <span data-icon="download"></span>
-            </button>
-          </div>
-          <div class="steps-list" id="stepsList"></div>
-        </section>
       </main>
     </div>
 
@@ -120,6 +115,6 @@ Draft rough outline for newsletter"
       </div>
     </template>
 
-    <script src="app.js"></script>
+    <script src="app.js?v=tree-sizing-v1"></script>
   </body>
 </html>
